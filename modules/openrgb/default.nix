@@ -3,6 +3,12 @@
 {
   home.packages = [ pkgs.openrgb ];
 
+  # Merge into OpenRGB's writable settings, preserving its other preferences.
+  home.activation.openrgbColors = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+    run ${pkgs.python3}/bin/python3 ${./configure-colors.py} \
+      ${lib.escapeShellArg "${config.xdg.configHome}/OpenRGB/OpenRGB.json"}
+  '';
+
   programs.plasma.configFile."plasma-org.kde.plasma.desktop-appletsrc".
     "Containments/2/Applets/7/General".hiddenItems = "openrgb";
 
