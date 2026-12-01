@@ -4,14 +4,14 @@
   programs.vscode = {
     enable = true;
 
-    extensions = with pkgs.vscode-extensions; [
+    profiles.default.extensions = with pkgs.vscode-extensions; [
       ms-vscode.cmake-tools
       twxs.cmake
       jnoortheen.nix-ide
       llvm-vs-code-extensions.vscode-clangd
     ];
 
-    userSettings = {
+    profiles.default.userSettings = {
       "workbench.iconTheme" = "material-icon-theme";
 
       "files.associations" = {
