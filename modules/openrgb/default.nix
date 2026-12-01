@@ -1,7 +1,20 @@
 { config, lib, pkgs, ... }:
 
+let
+  # Upstream ORs the saved RGSwap flag with the hardware flag, so false cannot
+  # override a controller reporting true. Honor explicit per-zone settings.
+  openrgb = pkgs.openrgb.overrideAttrs (old: {
+    postPatch = (old.postPatch or "") + ''
+      substituteInPlace Controllers/ASRockPolychromeUSBController/ASRockPolychromeUSBController.cpp \
+        --replace-fail \
+          '((configtable[8] >> zonecnt) & 1) || rgswapconfig[zonecnt]' \
+          '(device_settings.contains(json_rgswap) && device_settings[json_rgswap].contains(polychrome_USB_zone_names[zonecnt])) ? device_settings[json_rgswap][polychrome_USB_zone_names[zonecnt]].get<bool>() : ((configtable[8] >> zonecnt) & 1)'
+    '';
+  });
+in
+
 {
-  home.packages = [ pkgs.openrgb ];
+  home.packages = [ openrgb ];
 
   # Merge into OpenRGB's writable settings, preserving its other preferences.
   home.activation.openrgbColors = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
@@ -27,7 +40,7 @@
     Type=Application
     Name=OpenRGB
     Comment=RGB lighting profiles in the system tray
-    Exec=${pkgs.openrgb}/bin/openrgb --startminimized
+    Exec=${openrgb}/bin/openrgb --startminimized --noautoconnect
     Icon=OpenRGB
     Terminal=false
   '';

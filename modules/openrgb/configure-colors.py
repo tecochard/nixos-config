@@ -16,7 +16,7 @@ for zone in (
     "Addressable Header 2",
     "Addressable Header 3/Audio",
 ):
-    swap[zone] = True
+    swap[zone] = False
 
 path.parent.mkdir(parents=True, exist_ok=True)
 with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as output:
