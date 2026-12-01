@@ -3,6 +3,90 @@
 let
   wallpaper = ../../assets/Chants_Of_Sennaar_2023-09-07_17-31-31.jpg;
   gamepadPython = pkgs.python3.withPackages (ps: [ ps.pyudev ]);
+  switchProPython = pkgs.python3.withPackages (ps: [
+    ps.evdev
+    ps.pyudev
+  ]);
+  switchProCapture = pkgs.writeText "switch-pro-capture.py" ''
+    import asyncio
+    import errno
+
+    import pyudev
+    from evdev import InputDevice, ecodes
+
+
+    async def watch():
+        loop = asyncio.get_running_loop()
+        context = pyudev.Context()
+        monitor = pyudev.Monitor.from_netlink(context)
+        monitor.filter_by(subsystem="input")
+        monitor.start()
+        controllers = {}
+        capture_task = None
+
+        async def capture():
+            try:
+                spectacle = await asyncio.create_subprocess_exec(
+                    "/run/current-system/sw/bin/spectacle", "--background", "--fullscreen"
+                )
+                await spectacle.wait()
+            except OSError as error:
+                print(error, flush=True)
+
+        def detach(path):
+            controller = controllers.pop(path, None)
+            if controller is not None:
+                loop.remove_reader(controller.fd)
+                controller.close()
+
+        def read(controller):
+            nonlocal capture_task
+            try:
+                for event in controller.read():
+                    # The Nintendo kernel driver maps Capture to BTN_Z.
+                    if (event.type, event.code, event.value) == (ecodes.EV_KEY, ecodes.BTN_Z, 1):
+                        if capture_task is None or capture_task.done():
+                            capture_task = loop.create_task(capture())
+            except BlockingIOError:
+                pass
+            except OSError as error:
+                if error.errno != errno.ENODEV:
+                    print(error, flush=True)
+                detach(controller.path)
+
+        def attach(device):
+            path = device.device_node
+            if not path or path in controllers or not device.sys_name.startswith("event"):
+                return
+            if device.properties.get("ID_INPUT_JOYSTICK") != "1":
+                return
+            parent = device.find_parent("hid")
+            # Match the physical Nintendo Switch Pro Controller, over USB or Bluetooth.
+            if parent is None or not parent.sys_name.partition(".")[0].endswith(":057E:2009"):
+                return
+            try:
+                controller = InputDevice(path)
+            except OSError as error:
+                print(error, flush=True)
+                return
+            controllers[path] = controller
+            loop.add_reader(controller.fd, read, controller)
+
+        def hotplug():
+            while (device := monitor.poll(timeout=0)) is not None:
+                if device.action == "add":
+                    attach(device)
+                elif device.action == "remove":
+                    detach(device.device_node)
+
+        loop.add_reader(monitor.fileno(), hotplug)
+        for device in context.list_devices(subsystem="input"):
+            attach(device)
+        await asyncio.Future()
+
+
+    asyncio.run(watch())
+  '';
   steamOnGamepad = pkgs.writeText "steam-on-gamepad.py" ''
     import subprocess
 
@@ -78,6 +162,20 @@ in
     };
     Service = {
       ExecStart = "${gamepadPython}/bin/python3 ${steamOnGamepad}";
+      Restart = "on-failure";
+      RestartSec = 2;
+    };
+    Install.WantedBy = [ "graphical-session.target" ];
+  };
+
+  systemd.user.services.switch-pro-capture = {
+    Unit = {
+      Description = "Take a Plasma screenshot with the Switch Pro Capture button";
+      After = [ "graphical-session-pre.target" ];
+      PartOf = [ "graphical-session.target" ];
+    };
+    Service = {
+      ExecStart = "${switchProPython}/bin/python3 ${switchProCapture}";
       Restart = "on-failure";
       RestartSec = 2;
     };
