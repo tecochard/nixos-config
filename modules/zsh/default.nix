@@ -8,6 +8,7 @@
     syntaxHighlighting.enable = true;
 
     shellAliases = {
+      deploy_awale = "~/Documents/dev/awale/tools/awale-runner --once";
       zed = "zeditor";
       zshr = "source ~/.zshrc";
       nixr = "sudo nixos-rebuild switch --flake ~/nixos-config#nixos";
