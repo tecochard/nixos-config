@@ -43,7 +43,7 @@
 
   hardware.bluetooth = {
     enable = true;
-    powerOnBoot = false;
+    powerOnBoot = true;
   };
 
   services.xserver.videoDrivers = [ "nvidia" ];
