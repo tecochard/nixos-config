@@ -4,10 +4,11 @@
   programs.git = {
     enable = true;
 
-    userName = "Theoe";
-    userEmail = "theo.eco@outlook.fr";
+    signing.format = "openpgp";
 
-    extraConfig = {
+    settings = {
+      user.name = "Theoe";
+      user.email = "theo.eco@outlook.fr";
       init.defaultBranch = "main";
       pull.rebase = false;
     };
