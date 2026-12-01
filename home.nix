@@ -10,6 +10,10 @@ let
   opencodePackages = opencode.packages.${pkgs.stdenv.hostPlatform.system};
   # Desktop discovers service.json; the upstream Nix "prod" channel writes service-prod.json.
   opencodeCli = opencodePackages.opencode.overrideAttrs (old: {
+    # Correct the upstream v2.4.3 node_modules hash for x86_64-linux.
+    node_modules = old.node_modules.override {
+      hash = "sha256-IQmeXlaBODwO8oIGeQuQYiSRRKqVwo2P8UpRsYfFhAg=";
+    };
     env = old.env // { OPENCODE_CHANNEL = "latest"; };
   });
   # v2.2.0's desktop build ignores the CLI directory prepared by its Nix derivation.
