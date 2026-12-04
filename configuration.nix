@@ -118,7 +118,11 @@
     efibootmgr
   ];
 
-  programs.steam.enable = true;
+  programs.steam = {
+    enable = true;
+    # Let the Plasma user service select the library tab via AT-SPI.
+    package = pkgs.steam.override { extraArgs = "-cef-force-accessibility"; };
+  };
   programs.noisetorch.enable = true;
   programs.kdeconnect.enable = true;
   programs.zsh.enable = true;

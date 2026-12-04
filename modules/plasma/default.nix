@@ -3,89 +3,97 @@
 let
   wallpaper = ../../assets/Chants_Of_Sennaar_2023-09-07_17-31-31.jpg;
   gamepadPython = pkgs.python3.withPackages (ps: [ ps.pyudev ]);
-  switchProPython = pkgs.python3.withPackages (ps: [
-    ps.evdev
-    ps.pyudev
-  ]);
-  switchProCapture = pkgs.writeText "switch-pro-capture.py" ''
-    import asyncio
-    import errno
+  steamLibraryPython = pkgs.python3.withPackages (ps: [ ps.pygobject3 ]);
+  steamLibrary = pkgs.writeText "steam-big-picture-library.py" ''
+    import re
+    import time
+    from collections import deque
 
-    import pyudev
-    from evdev import InputDevice, ecodes
+    import gi
+
+    gi.require_version("Atspi", "2.0")
+    from gi.repository import Atspi, GLib
 
 
-    async def watch():
-        loop = asyncio.get_running_loop()
-        context = pyudev.Context()
-        monitor = pyudev.Monitor.from_netlink(context)
-        monitor.filter_by(subsystem="input")
-        monitor.start()
-        controllers = {}
-        capture_task = None
+    def descendants(root, max_depth):
+        nodes = deque([(root, 0)])
+        while nodes:
+            node, depth = nodes.popleft()
+            yield node
+            if depth < max_depth:
+                for index in range(node.get_child_count()):
+                    child = node.get_child_at_index(index)
+                    if child is not None:
+                        nodes.append((child, depth + 1))
 
-        async def capture():
-            try:
-                spectacle = await asyncio.create_subprocess_exec(
-                    "/run/current-system/sw/bin/spectacle", "--background", "--fullscreen"
+
+    def big_picture_document():
+        for app in descendants(Atspi.get_desktop(0), 1):
+            if app.get_name() != "Chromium":
+                continue
+            for node in descendants(app, 3):
+                if node.get_role() == Atspi.Role.DOCUMENT_WEB:
+                    name = " ".join(node.get_name().casefold().split())
+                    if name in ("steam big picture mode", "steam : mode big picture"):
+                        return node
+        return None
+
+
+    def all_games_tab(document):
+        for node in descendants(document, 24):
+            if node.get_role() == Atspi.Role.PAGE_TAB and node.get_state_set().contains(
+                Atspi.StateType.SHOWING
+            ):
+                name = " ".join(node.get_name().casefold().split())
+                if re.fullmatch(r"(all games|tous vos jeux)( [\d .,]+)?", name):
+                    return node
+        return None
+
+
+    current_document = None
+    deadline = 0
+    next_library_request = 0
+
+
+    def open_library_on_start():
+        global current_document, deadline, next_library_request
+
+        try:
+            document = big_picture_document()
+            now = time.monotonic()
+            if document != current_document:
+                current_document = document
+                deadline = now + 30
+                next_library_request = now
+
+            if document is None or now >= deadline:
+                return GLib.SOURCE_CONTINUE
+
+            tab = all_games_tab(document)
+            if tab is not None:
+                if tab.get_state_set().contains(Atspi.StateType.SELECTED):
+                    deadline = 0
+                else:
+                    tab.do_action(0)
+            elif now >= next_library_request:
+                # This URI opens the library; the accessible tab selects All Games.
+                GLib.spawn_async(
+                    [
+                        "/run/current-system/sw/bin/steam",
+                        "steam://open/library/collection/all-games",
+                    ]
                 )
-                await spectacle.wait()
-            except OSError as error:
-                print(error, flush=True)
+                next_library_request = now + 5
+        except GLib.Error:
+            # Steam may close or rebuild the window while its tree is being read.
+            pass
 
-        def detach(path):
-            controller = controllers.pop(path, None)
-            if controller is not None:
-                loop.remove_reader(controller.fd)
-                controller.close()
-
-        def read(controller):
-            nonlocal capture_task
-            try:
-                for event in controller.read():
-                    # The Nintendo kernel driver maps Capture to BTN_Z.
-                    if (event.type, event.code, event.value) == (ecodes.EV_KEY, ecodes.BTN_Z, 1):
-                        if capture_task is None or capture_task.done():
-                            capture_task = loop.create_task(capture())
-            except BlockingIOError:
-                pass
-            except OSError as error:
-                if error.errno != errno.ENODEV:
-                    print(error, flush=True)
-                detach(controller.path)
-
-        def attach(device):
-            path = device.device_node
-            if not path or path in controllers or not device.sys_name.startswith("event"):
-                return
-            if device.properties.get("ID_INPUT_JOYSTICK") != "1":
-                return
-            parent = device.find_parent("hid")
-            # Match the physical Nintendo Switch Pro Controller, over USB or Bluetooth.
-            if parent is None or not parent.sys_name.partition(".")[0].endswith(":057E:2009"):
-                return
-            try:
-                controller = InputDevice(path)
-            except OSError as error:
-                print(error, flush=True)
-                return
-            controllers[path] = controller
-            loop.add_reader(controller.fd, read, controller)
-
-        def hotplug():
-            while (device := monitor.poll(timeout=0)) is not None:
-                if device.action == "add":
-                    attach(device)
-                elif device.action == "remove":
-                    detach(device.device_node)
-
-        loop.add_reader(monitor.fileno(), hotplug)
-        for device in context.list_devices(subsystem="input"):
-            attach(device)
-        await asyncio.Future()
+        return GLib.SOURCE_CONTINUE
 
 
-    asyncio.run(watch())
+    Atspi.init()
+    GLib.timeout_add_seconds(1, open_library_on_start)
+    GLib.MainLoop().run()
   '';
   steamOnGamepad = pkgs.writeText "steam-on-gamepad.py" ''
     import subprocess
@@ -168,14 +176,15 @@ in
     Install.WantedBy = [ "graphical-session.target" ];
   };
 
-  systemd.user.services.switch-pro-capture = {
+  systemd.user.services.steam-big-picture-library = {
     Unit = {
-      Description = "Take a Plasma screenshot with the Switch Pro Capture button";
+      Description = "Select All Games when Steam Big Picture opens";
       After = [ "graphical-session-pre.target" ];
       PartOf = [ "graphical-session.target" ];
     };
     Service = {
-      ExecStart = "${switchProPython}/bin/python3 ${switchProCapture}";
+      Environment = "GI_TYPELIB_PATH=${pkgs.at-spi2-core}/lib/girepository-1.0:${pkgs.gobject-introspection}/lib/girepository-1.0";
+      ExecStart = "${steamLibraryPython}/bin/python3 ${steamLibrary}";
       Restart = "on-failure";
       RestartSec = 2;
     };
