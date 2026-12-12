@@ -4,6 +4,7 @@
   programs.zsh = {
     enable = true;
     enableCompletion = true;
+    oh-my-zsh.enable = true;
     autosuggestion.enable = true;
     syntaxHighlighting.enable = true;
 
