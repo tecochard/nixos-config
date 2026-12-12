@@ -44,6 +44,20 @@
   hardware.bluetooth = {
     enable = true;
     powerOnBoot = true;
+    # Switch Pro (057e:2009): avoid rumble-triggered Sniff/Exit Sniff churn.
+    # https://github.com/bluez/bluez/pull/2480
+    package = pkgs.bluez.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [
+        (pkgs.fetchurl {
+          url = "https://github.com/bluez/bluez/commit/d76c663e701c5685230217496bf43977b3536d83.patch";
+          hash = "sha256-Y+LryLPnCt3B1hvDwPihdeUnEXQaC9c6akt+IaTAeYQ=";
+        })
+        (pkgs.fetchurl {
+          url = "https://github.com/bluez/bluez/commit/5bf5646d6c16b447d65f0d3ccac946f6bb5b5d62.patch";
+          hash = "sha256-+uwVJeK6DnhN/gJyQkzQ9M5U/nNkY/hApYaDVLm+KHM=";
+        })
+      ];
+    });
   };
 
   services.xserver.videoDrivers = [ "nvidia" ];
