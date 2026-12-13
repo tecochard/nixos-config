@@ -16,7 +16,7 @@
     };
 
     # Pin both the CLI and desktop app to the official OpenCode v2 release.
-    opencode.url = "github:anomalyco/opencode/v2.4.3";
+    opencode.url = "github:anomalyco/opencode/v2.5.1";
 
     # Refresh after local changes: nix flake update dofus-organizer
     dofus-organizer = {
